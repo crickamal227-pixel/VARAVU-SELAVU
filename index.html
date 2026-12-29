@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Varavu Selavu</title>
+<meta name="claude:search" content="A light-themed income and expense diary for a metal trading business, in English and Tamil. Add purchases, sales and expenses with several lines each, mark them paid or not paid, and see the overall net profit.">
+<link href="https://fonts.googleapis.com/css2?family=Mukta+Malar:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f4f7fb;--card:#fff;--ink:#14223a;--mute:#54637a;--line:#d5deea;--main:#1c5fd4;--in:#0b7a4b;--out:#c22f3d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 "Mukta Malar",sans-serif}
+main{max-width:520px;margin:auto;padding:12px 12px 90px}h1{font-size:1.4rem;margin:4px 0 10px}
+.row{display:flex;gap:8px;align-items:end}.row>*{flex:1;min-width:0}
+[hidden]{display:none!important}button,input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;width:100%}
+button.on{background:var(--main);color:#fff;border-color:var(--main);font-weight:600}
+label{display:block;margin-top:8px;color:#000;font-weight:800;font-size:1rem}label input{font-weight:400}
+.box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:10px}
+.box .box{background:var(--bg)}.row>.x{flex:0 0 auto;width:auto;padding:10px 16px}
+.total{font-size:1.3rem;font-weight:800;text-align:right;margin:10px 0}
+.line{display:flex;justify-content:space-between;gap:10px;padding:4px 0}.in{color:var(--in)}.out{color:var(--out)}
+.big{font-size:2.4rem;font-weight:800}small{display:block;color:var(--mute)}.sub{color:#000;font-weight:800;font-size:1.05rem;margin-top:8px}
+#dbtn{text-align:left}#types{align-items:stretch}#cal{margin-left:auto;margin-right:auto;max-width:260px;padding:8px;font-size:.85rem}#cal button{padding:3px 0;border-radius:8px}.days{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;margin-top:4px}.days button:disabled{opacity:.3}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;background:var(--card);border-top:1px solid var(--line);padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))}
+</style>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1c5fd4">
+<link rel="apple-touch-icon" href="icon-192.png">
+</head>
+<body>
+<main>
+<h1>வரவு செலவு · Varavu Selavu</h1>
+<section id="s1">
+<div class="row" id="types"></div>
+<div class="box">
+<label for="dbtn">Date</label><button type="button" id="dbtn"></button><div id="cal" class="box" hidden></div><input type="hidden" id="date">
+<label><span id="nl"></span><input id="who" list="people" autocomplete="off"></label><datalist id="people"></datalist>
+<label>Phone number (optional)<input id="phone" type="tel"></label>
+<div id="rows"></div>
+<p><button id="add"></button></p>
+<div class="total" id="total"></div>
+<div class="row"><button id="yes"></button><button id="no"></button></div>
+<label>Note<input id="note"></label>
+<p id="msg" role="status"></p>
+<button class="on" id="save">Save</button>
+</div>
+</section>
+<section id="s2" hidden><div id="list"></div></section>
+<section id="s3" hidden>
+<div id="report"></div>
+<div class="box">Backup<small>Copy the backup and keep it safe. To restore, paste it here.</small><small id="bm" role="status"></small>
+<input id="bk" aria-label="Backup text">
+<div class="row"><button id="show">Copy backup</button><button id="restore">Restore</button></div></div>
+</section>
+</main>
+<nav><button id="t1" class="on">+ Add</button><button id="t2">Diary</button><button id="t3">Report</button></nav>
+<script>
+const KEY='vs-metal-3',$=id=>document.getElementById(id);
+let D={e:[]},type='buy',paid=true,armed=0;
+try{D=JSON.parse(localStorage.getItem(KEY))||D}catch(x){}
+const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(D));return true}catch(x){return false}};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const rs=n=>(n<0?'−':'')+'₹'+Math.abs(Math.round(n)).toLocaleString('en-IN');
+let today;
+const setToday=()=>{today=new Date().toLocaleDateString('en-CA');$('date').value=today;showDate()};setToday();
+const names={buy:'Buy வாங்கு',sell:'Sell விற்பனை',exp:'Expense செலவு'};
+const words=t=>t=='sell'?['Money got','Not got']:['Paid','Not paid'];
+const num=(c,t)=>`<label>${t}<input class="${c}" type="number" min="0" step="any" inputmode="decimal"></label>`;
+function addRow(){
+ const d=document.createElement('div');d.className='box r';
+ d.innerHTML=`<div class="row"><label>${type=='exp'?'Expense type':'Metal'}${type=='exp'?'<select class="s"><option value="">Choose…</option>'+['Diesel','Maintenance','Labour','Electricity','Transport','Rent'].map(c=>`<option>${c}</option>`).join('')+'<option value="other">Other (type it)</option></select>':'<input class="n">'}</label><button class="x" aria-label="Remove">×</button></div>`+
+ (type=='exp'?'<label class="o" hidden>Enter expense name<input class="n"></label>'+num('amt','Amount ₹')
+ :`<div class="row">${num('kg','Kg')}${num('rate','Rate per kg ₹')}</div>`+'<small class="sub"></small>');
+ $('rows').append(d);
+}
+const get=(d,c)=>d.querySelector('.'+c)?.value.trim()||'';
+const rows=()=>[...document.querySelectorAll('.r')].map(d=>{
+ const s0=get(d,'s');if(d.querySelector('.o'))d.querySelector('.o').hidden=s0!='other';
+ const r={n:s0&&s0!='other'?s0:type=='exp'&&!s0?'':get(d,'n'),kg:+get(d,'kg'),rate:+get(d,'rate'),waste:+get(d,'waste')};
+ r.amt=type=='exp'?+get(d,'amt'):r.kg*r.rate;
+ const s=d.querySelector('.sub');if(s)s.textContent='Amount: '+rs(r.amt);
+ return r});
+const total=()=>$('total').textContent='Total: '+rs(rows().reduce((a,r)=>a+r.amt,0));
+function toggle(){const w=words(type);$('yes').textContent=w[0];$('no').textContent=w[1];$('yes').className=paid?'on':'';$('no').className=paid?'':'on'}
+function form(){
+ $('cal').hidden=true; setToday();
+ $('types').innerHTML=Object.keys(names).map(k=>`<button data-t="${k}" class="${k==type?'on':''}">${names[k]}</button>`).join('');
+ $('nl').textContent=type=='buy'?'Seller name':type=='sell'?'Customer name':'Name (optional)';
+ $('add').textContent=type=='exp'?'+ Add another expense':'+ Add another metal';
+ $('who').value=$('phone').value=$('note').value='';paid=true;
+ $('rows').innerHTML='';addRow();total();toggle();
+ $('people').innerHTML=[...new Set(D.e.map(r=>r.who).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('');
+}
+$('types').onclick=e=>{const t=e.target.dataset.t;if(t){type=t;$('msg').textContent='';form()}};
+$('who').onchange=()=>{const o=[...D.e].reverse().find(r=>r.who==$('who').value.trim()&&r.phone);if(o)$('phone').value=o.phone};
+$('add').onclick=addRow;$('rows').oninput=total;
+$('rows').onclick=e=>{if(e.target.classList.contains('x')&&document.querySelectorAll('.r').length>1){e.target.closest('.r').remove();total()}};
+$('yes').onclick=()=>{paid=true;toggle()};$('no').onclick=()=>{paid=false;toggle()};
+$('save').onclick=()=>{
+ const fail=m=>$('msg').textContent=m,list=rows(),who=$('who').value.trim();
+ if(!$('date').value)return fail('Pick a date.');
+ if($('date').value>today)return fail('Future dates are not allowed. Pick today or an earlier date.');
+ if(type!='exp'&&!who)return fail('Enter the name.');
+ if(list.some(r=>!r.n||!(r.amt>0)))return fail(type=='exp'?'Fill every expense type and amount.':'Fill every metal, kg and rate.');
+ D.e.push({id:Date.now(),t:type,date:$('date').value,who,phone:$('phone').value.trim(),note:$('note').value.trim(),paid,rows:list});
+ const ok=store();form();fail(ok?'Saved.':'Could not save on this phone.');
+};
+const sum=r=>r.rows.reduce((a,x)=>a+x.amt,0);
+const line=(a,b,c='')=>`<div class="line"><span>${a}</span><b class="${c}">${b}</b></div>`;
+function diary(){
+ $('list').innerHTML=[...D.e].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id).map(r=>{
+  const w=words(r.t),ph=r.phone?`<a href="tel:${esc(r.phone)}">${esc(r.phone)}</a>`:'';
+  return`<div class="box">${line(esc(r.who||'Expense'),rs(sum(r)),r.t=='sell'?'in':'out')}<small>${names[r.t]} · ${r.date.split('-').reverse().join('-')} ${ph}</small>`+
+  r.rows.map(x=>line(esc(x.n)+(r.t=='exp'?'':` <small>${x.kg} kg × ${rs(x.rate)}</small>`),rs(x.amt))).join('')+
+  `<small>${esc(r.note)}</small><b class="${r.paid?'in':'out'}">${w[r.paid?0:1]}</b><div class="row"><button data-pay="${r.id}">Change to ${w[r.paid?1:0]}</button><button data-del="${r.id}">${armed==r.id?'Tap again to delete':'Delete'}</button></div></div>`}).join('')||'<p>No entries yet.</p>';
+}
+$('list').onclick=e=>{const {pay,del}=e.target.dataset;
+ if(pay){const r=D.e.find(r=>r.id==pay);r.paid=!r.paid;store();armed=0}
+ else if(del){if(armed==del){D.e=D.e.filter(r=>r.id!=del);armed=0;store()}else armed=+del}
+ else return;diary()};
+function report(){
+ const got={buy:0,sell:0,exp:0},due={buy:0,sell:0,exp:0};
+ D.e.forEach(r=>(r.paid?got:due)[r.t]+=sum(r));
+ const net=got.sell-got.buy-got.exp;
+ $('report').innerHTML=`<div class="box">Net profit (balance) நிகர லாபம்<div class="big ${net<0?'out':'in'}">${rs(net)}</div>${line('Sell: money got','+'+rs(got.sell),'in')}${line('Buy: money paid','−'+rs(got.buy),'out')}${line('Expenses paid','−'+rs(got.exp),'out')}</div>
+ <div class="box">${line('Money to get',rs(due.sell),'in')}${line('Money to pay',rs(due.buy+due.exp),'out')}<small>Not counted in the balance until paid.</small></div>`;
+}
+const tab=n=>{[1,2,3].forEach(i=>{$('s'+i).hidden=i!=n;$('t'+i).className=i==n?'on':''});armed=0;diary();report();scrollTo(0,0)};
+[1,2,3].forEach(i=>$('t'+i).onclick=()=>tab(i));
+let sure=false;
+const unsure=()=>{sure=false;$('restore').textContent='Restore';$('restore').className=''};
+$('bk').oninput=()=>{unsure();$('bm').textContent=''};
+$('show').onclick=async()=>{unsure();$('bk').value=JSON.stringify(D);$('bk').select();let ok=false;try{await navigator.clipboard.writeText($('bk').value);ok=true}catch(x){try{ok=document.execCommand('copy')}catch(y){}}$('bm').textContent=ok?'Backup copied. Paste it in WhatsApp.':'Could not copy. Press and hold the text to copy it.'};
+$('restore').onclick=()=>{try{const x=JSON.parse($('bk').value);if(!x.e.every(r=>names[r.t]&&Array.isArray(r.rows)))throw 0;if(!sure){sure=true;$('restore').textContent='Tap again to replace all';$('restore').className='on';$('bm').textContent=`This replaces ${D.e.length} entries here with ${x.e.length} from the backup.`;return}
+ unsure();D=x;const ok=store();form();diary();report();$('bk').value='';$('bm').textContent=ok?'Restored.':'Could not save on this phone.'}catch(e){unsure();$('bm').textContent='That is not a valid backup.'}};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&today!=new Date().toLocaleDateString('en-CA'))setToday()});
+let view;
+function showDate(){$('dbtn').textContent='📅 '+$('date').value.split('-').reverse().join('-')}
+function drawCal(){
+ const y=view.getFullYear(),m=view.getMonth(),ym=y+'-'+String(m+1).padStart(2,'0');
+ let h=`<div class="row"><button type="button" data-m="-1" aria-label="Previous month">‹</button><b style="flex:3;text-align:center;align-self:center">${view.toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</b><button type="button" data-m="1" aria-label="Next month" ${ym>=today.slice(0,7)?'disabled':''}>›</button></div><div class="days">`+['Su','Mo','Tu','We','Th','Fr','Sa'].map(d=>`<b>${d}</b>`).join('')+'<span></span>'.repeat(new Date(y,m,1).getDay());
+ for(let d=1;d<=new Date(y,m+1,0).getDate();d++){const v=ym+'-'+String(d).padStart(2,'0');h+=`<button type="button" data-d="${v}" class="${v==$('date').value?'on':''}" ${v>today?'disabled':''}>${d}</button>`}
+ $('cal').innerHTML=h+'</div>';
+}
+$('dbtn').onclick=()=>{$('cal').hidden=!$('cal').hidden;view=new Date($('date').value+'T00:00');view.setDate(1);drawCal()};
+$('cal').onclick=e=>{const {d,m}=e.target.dataset;if(d){$('date').value=d;showDate();$('cal').hidden=true}else if(m){view.setMonth(view.getMonth()+Number(m));drawCal()}};
+form();
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
+</body>
+</html>
